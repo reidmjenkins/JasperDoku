@@ -824,6 +824,7 @@ html.dark .bgp-paws { --bg: #241D18; --bg-paws: url("data:image/svg+xml,<svg xml
 .drop-row .new-tag { margin-left: auto; font-size: 11px; font-weight: 700; background: #E5603D; color: #fff; border-radius: 99px; padding: 2px 8px; }
 .drop-tip { font-size: 13px; color: var(--ink-2); padding: 2px 10px 8px 52px; margin-top: -4px; }
 .gift-look { height: 64px; border-radius: 12px; margin: 4px 18px 6px; box-shadow: 0 0 0 .5px var(--hair); }
+.gift-strip { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 1fr 1fr; gap: 2px; padding: 2px; overflow: hidden; background: var(--board-bg); }
 .gift-hint { font-size: 12px; color: var(--ink-3); margin: 6px 0 0; }
 .look-item .sw.bgp, .gift-look.bgp { background-size: 90px 90px, auto; }
 
