@@ -1246,7 +1246,19 @@
   }
   // one surprise from a chest: a cosmetic Jasper doesn't have yet (half the time) or 1-50 treats;
   // the first chest after Looks arrived also holds a free background
-  function rollChest() {
+  // Map toy boxes after the first: 50-75 treats, or 1 time in 10 a board background or color set you don't have yet.
+  // The first toy box and the streak chests keep the original roll below.
+  function rollChest(k) {
+    if (k > 1) {
+      const L = looksSave(), looks = [...LOOKS.bg.map((x) => ['bg', x]), ...LOOKS.pal.map((x) => ['pal', x])].filter(([, x]) => x.price > 0 && !L.owned.includes(x.id));
+      let r;
+      if (looks.length && Math.random() < .1) {
+        const [tab, x] = looks[Math.floor(Math.random() * looks.length)];
+        r = { type: 'look', tab, id: x.id, name: x.name + (tab === 'bg' ? ' background' : ' colors') }; L.owned.push(x.id); L.isNew = true;
+      } else { r = { type: 'treats', amount: 50 + Math.floor(Math.random() * 26) }; save.chestTreats = (save.chestTreats || 0) + r.amount; }
+      r.at = todayStr();
+      return r;
+    }
     const pool = Object.assign({}, COSMETICS, holidayOn() ? WINTER_COSMETICS : {});
     const left = Object.keys(pool).filter((id) => !save.room.owned.includes(id));
     let r;
@@ -1259,8 +1271,18 @@
   }
   // A chest waits, bobbing and wiggling, until it's tapped; then toys fly out and the prize rises from it.
   // (The prize is already saved before the tap, so closing the app early never loses it.)
+  let tryLook = GIFT_LOOK;   // what "Try it on" opens in Looks
   function showChestReward(r, kicker) {
-    const gift = !!r.look;
+    if (r.type === 'look') {
+      tryLook = r.id;
+      const sw = r.tab === 'bg' ? '<div class="gift-look bgp bgp-' + r.id + '"></div>' : '<div class="gift-look gift-strip">' + lookItem('pal', r.id).colors.map((c) => '<i style="background:' + c.hex + '"></i>').join('') + '</div>';
+      const prize = '<div class="chest-prize" hidden><h2>' + r.name + '!</h2><p>A new look for your puzzle board.</p>' + sw +
+        actions([['Try it on', 'looks-try', 'primary'], ['Later', 'close-modal', 'ghost']]) + '<p class="gift-hint">Change it anytime from the ☰ menu → Looks</p></div>';
+      openModal((kicker ? '<p class="chest-kicker">' + kicker + '</p>' : '') +
+        '<button class="chest-stage" data-action="chest-reveal" aria-label="Open the chest"><span class="chest-open">' + CHEST_SVG + '<span class="chest-toys"></span></span><span class="chest-tap">Tap to open!</span></button>' + prize);
+      sfx('mark'); return;
+    }
+    const gift = !!r.look; if (gift) tryLook = r.look;
     const giftHtml = gift ? '<p style="margin-bottom:8px">…and a new look:</p><div class="gift-look bgp bgp-' + r.look + '"></div><p><b>' + lookItem('bg', r.look).name + ' background</b></p>' : '';
     const prize = '<div class="chest-prize" hidden><h2>' + (r.type === 'treats' ? '+' + r.amount + ' treats!' : r.name + '!') + '</h2><p>' +
       (r.type === 'treats' ? 'Added to Jasper’s treat jar for the shop. You have <b>' + treatJar() + '</b> to spend.' : 'A new cosmetic for Jasper. It is waiting in Jasper’s Room.') + '</p>' + giftHtml +
@@ -1302,7 +1324,7 @@
       return openModal('<div class="chest-open done">' + CHEST_SVG + '</div><h2>Chest ' + k + '</h2><p>You found <b>' + (r.type === 'treats' ? r.amount + ' treats' : r.name) + '</b> in this toy box.</p>' + actions([['Nice', 'close-modal', 'primary']]));
     }
     if (!chestReady(k)) return toast('Finish level ' + k * CHEST_EVERY + ' to open this toy box');
-    const r = rollChest();
+    const r = rollChest(k);
     save.chests[k] = r; persist(); looksBadge();
     showChestReward(r, 'Toy box ' + k);
     if (!fromWin) renderLevels();
@@ -1406,7 +1428,7 @@
     { id: 'streak7', icon: '📅', c: '#FF9F94', name: 'Weekly Whiskers', desc: 'Win a puzzle 7 days in a row', test: (x) => (x.sv.daily.best || 0) >= 7 },
     { id: 'streak30', icon: '🌙', c: '#B79BF2', name: 'Devoted', desc: 'Win a puzzle 30 days in a row', test: (x) => (x.sv.daily.best || 0) >= 30 },
     { id: 'stars50', icon: '⭐️', c: '#FFC245', name: 'Star Gazer', desc: 'Earn 50 stars on levels', test: (x) => x.stars >= 50 },
-    { id: 'refill', icon: '🍪', c: '#E9A85E', name: 'Nine Lives', desc: 'Win a puzzle after starting over', test: (x) => x.st.refillWins >= 1 },
+    { id: 'refill', icon: treatSVG('treat inline-treat'), c: '#A8DCC4', name: 'Nine Lives', desc: 'Win a puzzle after starting over', test: (x) => x.st.refillWins >= 1 },
     { id: 'golden1', icon: '🌟', c: '#FFC245', name: 'Golden Touch', desc: 'Clear a golden treat level', test: (x) => (x.st.golden || 0) >= 1 },
     { id: 'golden5', icon: '🐶', c: '#F2C14E', name: "Leo's Best Friend", desc: 'Clear 5 golden treat levels', test: (x) => (x.st.golden || 0) >= 5 },
     { id: 'night', icon: '🦉', c: '#8F93E2', name: 'Night Owl', desc: 'Solve a puzzle between midnight and 4 AM', test: (x) => x.hour !== undefined && x.hour < 4 },
@@ -2001,8 +2023,8 @@
     const streakTxt = (p) => (stk[p] ? ' · 🔥' + stk[p] : '');
     let html = '<div class="choice-grid lb-tabs">' + [['week', 'This Week'], ['levels', 'Overall'], ['daily', 'Daily']].map(([id, label]) => '<button class="choice' + (tab === id ? ' on' : '') + '" data-lb-tab="' + id + '">' + label + '</button>').join('') + '</div>';
     if (tab === 'week') {
-      // everyone in the family code, ranked by treats earned since Monday
-      const wt = lbWeek(), ranked = lbPlayers().slice().sort((a, b) => (wt[b] || 0) - (wt[a] || 0) || (a === me ? -1 : b === me ? 1 : a.localeCompare(b)));
+      // players who've opened the game this week (their game checks in each new week), ranked by treats earned since Monday
+      const wt = lbWeek(), ranked = lbPlayers().filter((p) => p === me || p in wt).sort((a, b) => (wt[b] || 0) - (wt[a] || 0) || (a === me ? -1 : b === me ? 1 : a.localeCompare(b)));
       const mon = new Date(Date.UTC(2026, 0, 1 + weekOf()) ), sun = new Date(mon.getTime() + 6 * 864e5);
       const fmtD = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
       const places = weekPlaces(wt);
@@ -2169,7 +2191,7 @@
       case 'jr-next': return journalTurn(1);
       case 'jr-go': return journalGo(+btn.dataset.p);
       case 'jr-contents': return journalGo(-1);
-      case 'looks-try': closeModal(); return openLooks(GIFT_LOOK);
+      case 'looks-try': closeModal(); return openLooks(tryLook);
       case 'looks-tab': looksTab = btn.dataset.tab; looksSel = null; return renderLooks();
       case 'looks-pick': looksSel = btn.dataset.look; return renderLooks();
       case 'looks-use': return looksUse();

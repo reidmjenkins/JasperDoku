@@ -2124,6 +2124,17 @@ function streetPlayers(m) {
   for (const n of Object.keys(m || {})) set.add(n);
   return [...set].sort((a, b) => (a === LB.name ? -1 : b === LB.name ? 1 : a.localeCompare(b)));
 }
+// this week's number, worked out like the game's weekOf (weeks start Monday; days counted from Jan 1 2026)
+function weekNow() {
+  const d = new Date(), dn = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 0, 1)) / 864e5);
+  return dn - (((dn + 3) % 7) + 7) % 7;
+}
+// a house shows for you, anyone who has decorated, and anyone whose game checked in this week
+function onStreet(n, rooms) {
+  if (n === LB.name || (rooms && rooms[n])) return true;
+  const wk = ((weekNow() % 1000) + 1000) % 1000;
+  return (LB.rows || []).some((r) => r[0] === n && r[1] === 'progress:week' && r[3] === wk);
+}
 function showStreet() {
   document.body.classList.add('on-street');
   document.querySelector('h1').textContent = 'Jasper' + String.fromCharCode(39) + 's Street';
@@ -2135,13 +2146,13 @@ function showStreet() {
   const isNew = (n, r) => r && n !== LB.name && (!seen[n] || new Date(r.at) > new Date(seen[n]));
   let rooms = cachedRooms();
   const draw = () => {
-    const names = streetPlayers(rooms);
-    const houses = names.slice(0, HOUSES.length).map((n, k) => {
-      const [x, y] = HOUSES[k], r = rooms[n];
-      return '<button class="house' + (n === LB.name ? ' me' : '') + '" data-n="' + escHtml(n) + '" style="left:' + x + '%;top:' + y + '%;--c:' + COLORS[k] + '" aria-label="' + escHtml(n === LB.name ? 'Your house' : n + "'s house") + '">' +
+    const names = streetPlayers(rooms), shown = names.filter((n) => onStreet(n, rooms));   // names keeps everyone so colors match the leaderboard
+    const houses = shown.slice(0, HOUSES.length).map((n, i) => {
+      const [x, y] = HOUSES[i], r = rooms[n], k = names.indexOf(n);
+      return '<button class="house' + (n === LB.name ? ' me' : '') + '" data-n="' + escHtml(n) + '" style="left:' + x + '%;top:' + y + '%;--c:' + COLORS[k % COLORS.length] + '" aria-label="' + escHtml(n === LB.name ? 'Your house' : n + "'s house") + '">' +
         '<span class="tag">' + (isNew(n, r) ? '<i class="new"></i>' : '') + escHtml(n === LB.name ? 'You' : n) + '</span></button>';
     }).join('');
-    const others = names.filter((n) => n !== LB.name).sort((a, b) => ((rooms[b] && rooms[b].at) || '').localeCompare((rooms[a] && rooms[a].at) || ''));
+    const others = shown.filter((n) => n !== LB.name).sort((a, b) => ((rooms[b] && rooms[b].at) || '').localeCompare((rooms[a] && rooms[a].at) || ''));
     const list = others.map((n) => {
       const r = rooms[n], k = names.indexOf(n);
       return '<button class="st-row" data-n="' + escHtml(n) + '" style="--c:' + COLORS[k % COLORS.length] + '"><i></i><b>' + escHtml(n) + '</b><span>' +
